@@ -1,5 +1,6 @@
 import express from "express";
 import { verifyAccessToken, requireApprovedDoctor } from "../middleware/authMiddleware.js";
+import { requirePatientAccess, requireRecordAccess } from "../middleware/patientAccess.js";
 import {
   startConsultation,
   updateConsultation,
@@ -19,8 +20,8 @@ router.patch("/:id/complete", verifyAccessToken, requireApprovedDoctor, complete
 router.get("/doctor-stats", verifyAccessToken, requireApprovedDoctor, getDoctorStats);
 
 // Shared endpoints
-router.get("/appointment/:appointmentId", verifyAccessToken, getConsultation);
-router.get("/patient/:patientId/history", verifyAccessToken, getPatientHistory);
+router.get("/appointment/:appointmentId", verifyAccessToken, requireRecordAccess("consultationByAppointment", { param: "appointmentId" }), getConsultation);
+router.get("/patient/:patientId/history", verifyAccessToken, requirePatientAccess, getPatientHistory);
 
 // Patient endpoint
 router.get("/my-history", verifyAccessToken, getMyHistory);

@@ -15,6 +15,10 @@ export const startConsultation = async (req, res) => {
     if (!appointment) return res.status(404).json({ message: "Appointment not found" });
     if (appointment.doctorId !== doctorId) return res.status(403).json({ message: "Not authorized" });
 
+    if (appointment.status === "cancelled") {
+      return res.status(409).json({ message: "This appointment was cancelled" });
+    }
+
     // Check if consultation already exists
     const existing = await prisma.consultation.findUnique({ where: { appointmentId } });
     if (existing) {
@@ -37,9 +41,9 @@ export const startConsultation = async (req, res) => {
       }
     });
 
-    // Update appointment status to in_progress
-    await prisma.appointment.update({
-      where: { id: appointmentId },
+    // Update appointment status to in_progress, unless it was cancelled meanwhile
+    await prisma.appointment.updateMany({
+      where: { id: appointmentId, status: { not: "cancelled" } },
       data: { status: "in_progress" }
     });
 
@@ -92,10 +96,13 @@ export const completeConsultation = async (req, res) => {
     if (!consultation) return res.status(404).json({ message: "Consultation not found" });
     if (consultation.doctorId !== doctorId) return res.status(403).json({ message: "Not authorized" });
 
-    await prisma.appointment.update({
-      where: { id: consultation.appointmentId },
+    const { count } = await prisma.appointment.updateMany({
+      where: { id: consultation.appointmentId, status: { not: "cancelled" } },
       data: { status: "completed" }
     });
+    if (count === 0) {
+      return res.status(409).json({ message: "This appointment was cancelled" });
+    }
 
     res.status(200).json({ message: "Consultation completed" });
   } catch (error) {
@@ -108,7 +115,6 @@ export const completeConsultation = async (req, res) => {
 export const getConsultation = async (req, res) => {
   try {
     const { appointmentId } = req.params;
-    const userId = req.user.id;
 
     const consultation = await prisma.consultation.findUnique({
       where: { appointmentId },
@@ -123,15 +129,6 @@ export const getConsultation = async (req, res) => {
 
     if (!consultation) return res.status(404).json({ message: "Consultation not found" });
 
-    // Only the doctor or patient of this consultation can view it
-    if (consultation.doctorId !== userId && consultation.patientId !== userId) {
-      // Also allow admin
-      const user = await prisma.user.findUnique({ where: { id: userId } });
-      if (user?.role !== "admin") {
-        return res.status(403).json({ message: "Not authorized" });
-      }
-    }
-
     res.status(200).json({ consultation });
   } catch (error) {
     console.error("Error fetching consultation:", error);
@@ -143,13 +140,6 @@ export const getConsultation = async (req, res) => {
 export const getPatientHistory = async (req, res) => {
   try {
     const { patientId } = req.params;
-    const userId = req.user.id;
-
-    // Verify access: patient can view own, doctor can view any, admin can view any
-    const requestingUser = await prisma.user.findUnique({ where: { id: userId } });
-    if (requestingUser.role === "patient" && userId !== patientId) {
-      return res.status(403).json({ message: "Not authorized" });
-    }
 
     const consultations = await prisma.consultation.findMany({
       where: { patientId },

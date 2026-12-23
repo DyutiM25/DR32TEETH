@@ -1,4 +1,5 @@
 import { prisma } from "../config/db.js";
+import { isApprovedDoctor } from "../middleware/patientAccess.js";
 
 // Standard working hours from 09:00 to 17:00 at 30-min intervals
 const generateStandardSlots = () => {
@@ -117,7 +118,7 @@ export const getMyAppointments = async (req, res) => {
         const user = await prisma.user.findUnique({ where: { id: userId } });
         if (!user) return res.status(404).json({ message: "User not found" });
 
-        const isDoctor = user.role === 'doctor';
+        const isDoctor = isApprovedDoctor(user);
         
         const appointments = await prisma.appointment.findMany({
             where: isDoctor ? { doctorId: userId } : { patientId: userId },
@@ -157,15 +158,24 @@ export const updateAppointmentStatus = async (req, res) => {
         const appointment = await prisma.appointment.findUnique({ where: { id } });
         if (!appointment) return res.status(404).json({ message: "Appointment not found" });
 
-        // Only doctor of this appointment or the patient can update
-        if (appointment.doctorId !== userId && appointment.patientId !== userId) {
-            return res.status(403).json({ message: "Not authorized" });
+        // A doctor's access to patient records depends on appointment status, so:
+        // completed visits are final, and only the patient can reopen a cancelled one.
+        if (appointment.status === 'completed' && status !== 'completed') {
+            return res.status(409).json({ message: "A completed appointment can't be changed" });
+        }
+        if (appointment.status === 'cancelled' && status !== 'cancelled' && appointment.patientId !== userId) {
+            return res.status(409).json({ message: "Only the patient can reopen a cancelled appointment" });
         }
 
-        const updated = await prisma.appointment.update({
-            where: { id },
+        // Update only if the status is still the one we just checked
+        const { count } = await prisma.appointment.updateMany({
+            where: { id, status: appointment.status },
             data: { status }
         });
+        if (count === 0) {
+            return res.status(409).json({ message: "This appointment was just changed. Please try again." });
+        }
+        const updated = await prisma.appointment.findUnique({ where: { id } });
 
         res.status(200).json({ message: "Status updated", appointment: updated });
     } catch (error) {

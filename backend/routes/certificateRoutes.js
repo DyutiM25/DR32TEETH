@@ -1,5 +1,6 @@
 import express from "express";
 import { verifyAccessToken, requireApprovedDoctor } from "../middleware/authMiddleware.js";
+import { requireRecordAccess } from "../middleware/patientAccess.js";
 import {
   issueCertificate,
   getCertificate,
@@ -13,12 +14,12 @@ const router = express.Router();
 router.post("/", verifyAccessToken, requireApprovedDoctor, issueCertificate);
 
 // Get single certificate
-router.get("/:id", verifyAccessToken, getCertificate);
+router.get("/:id", verifyAccessToken, requireRecordAccess("certificate"), getCertificate);
 
 // Patient: get all my certificates
 router.get("/my/all", verifyAccessToken, getMyCertificates);
 
 // Download PDF
-router.get("/:id/pdf", verifyAccessToken, downloadCertificatePDF);
+router.get("/:id/pdf", verifyAccessToken, requireRecordAccess("certificate"), downloadCertificatePDF);
 
 export default router;

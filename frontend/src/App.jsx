@@ -5,6 +5,7 @@ import ProfilePage from "./pages/ProfilePage";
 import DashboardPage from "./pages/DashboardPage";
 import BookAppointmentPage from "./pages/Patient/BookAppointmentPage";
 import DashboardLayout from "./components/layout/DashboardLayout";
+import PendingDoctorNotice from "./components/common/PendingDoctorNotice";
 
 // Patient pages
 import HealthDashboardPage from "./pages/Patient/HealthDashboardPage";
@@ -39,10 +40,10 @@ function App() {
       <Route path="/dashboard/certificates" element={<DashboardLayout><CertificatesPage /></DashboardLayout>} />
 
       {/* Doctor Routes */}
-      <Route path="/dashboard/consultation/:appointmentId" element={<DashboardLayout><ConsultationPage /></DashboardLayout>} />
-      <Route path="/dashboard/consultation" element={<DashboardLayout><ConsultationPage /></DashboardLayout>} />
-      <Route path="/dashboard/patients" element={<DashboardLayout><PatientHistoryPage /></DashboardLayout>} />
-      <Route path="/dashboard/patient-history/:patientId" element={<DashboardLayout><PatientDetailPage /></DashboardLayout>} />
+      <Route path="/dashboard/consultation/:appointmentId" element={<DashboardLayout><PendingDoctorNotice><ConsultationPage /></PendingDoctorNotice></DashboardLayout>} />
+      <Route path="/dashboard/consultation" element={<DashboardLayout><PendingDoctorNotice><ConsultationPage /></PendingDoctorNotice></DashboardLayout>} />
+      <Route path="/dashboard/patients" element={<DashboardLayout><PendingDoctorNotice><PatientHistoryPage /></PendingDoctorNotice></DashboardLayout>} />
+      <Route path="/dashboard/patient-history/:patientId" element={<DashboardLayout><PendingDoctorNotice><PatientDetailPage /></PendingDoctorNotice></DashboardLayout>} />
 
       {/* Admin Routes */}
       <Route path="/admin/approvals" element={<DashboardLayout><DoctorApprovalPage /></DashboardLayout>} />

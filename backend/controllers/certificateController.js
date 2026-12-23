@@ -36,7 +36,6 @@ export const issueCertificate = async (req, res) => {
 export const getCertificate = async (req, res) => {
   try {
     const { id } = req.params;
-    const userId = req.user.id;
 
     const certificate = await prisma.medicalCertificate.findUnique({
       where: { id },
@@ -52,14 +51,6 @@ export const getCertificate = async (req, res) => {
     });
 
     if (!certificate) return res.status(404).json({ message: "Certificate not found" });
-
-    const cons = certificate.consultation;
-    if (cons.doctorId !== userId && cons.patientId !== userId) {
-      const user = await prisma.user.findUnique({ where: { id: userId } });
-      if (user?.role !== "admin") {
-        return res.status(403).json({ message: "Not authorized" });
-      }
-    }
 
     res.status(200).json({ certificate });
   } catch (error) {
@@ -100,7 +91,6 @@ export const getMyCertificates = async (req, res) => {
 export const downloadCertificatePDF = async (req, res) => {
   try {
     const { id } = req.params;
-    const userId = req.user.id;
 
     const certificate = await prisma.medicalCertificate.findUnique({
       where: { id },
@@ -116,14 +106,6 @@ export const downloadCertificatePDF = async (req, res) => {
     });
 
     if (!certificate) return res.status(404).json({ message: "Certificate not found" });
-
-    const cons = certificate.consultation;
-    if (cons.doctorId !== userId && cons.patientId !== userId) {
-      const user = await prisma.user.findUnique({ where: { id: userId } });
-      if (user?.role !== "admin") {
-        return res.status(403).json({ message: "Not authorized" });
-      }
-    }
 
     const pdfBuffer = await generateCertificatePDF(certificate.consultation, certificate);
 

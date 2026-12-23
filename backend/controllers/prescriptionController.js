@@ -35,7 +35,6 @@ export const createPrescription = async (req, res) => {
 export const getPrescription = async (req, res) => {
   try {
     const { id } = req.params;
-    const userId = req.user.id;
 
     const prescription = await prisma.prescription.findUnique({
       where: { id },
@@ -51,15 +50,6 @@ export const getPrescription = async (req, res) => {
     });
 
     if (!prescription) return res.status(404).json({ message: "Prescription not found" });
-
-    // Access check
-    const cons = prescription.consultation;
-    if (cons.doctorId !== userId && cons.patientId !== userId) {
-      const user = await prisma.user.findUnique({ where: { id: userId } });
-      if (user?.role !== "admin") {
-        return res.status(403).json({ message: "Not authorized" });
-      }
-    }
 
     res.status(200).json({ prescription });
   } catch (error) {
@@ -100,7 +90,6 @@ export const getMyPrescriptions = async (req, res) => {
 export const downloadPrescriptionPDF = async (req, res) => {
   try {
     const { id } = req.params;
-    const userId = req.user.id;
 
     const prescription = await prisma.prescription.findUnique({
       where: { id },
@@ -116,15 +105,6 @@ export const downloadPrescriptionPDF = async (req, res) => {
     });
 
     if (!prescription) return res.status(404).json({ message: "Prescription not found" });
-
-    // Access check
-    const cons = prescription.consultation;
-    if (cons.doctorId !== userId && cons.patientId !== userId) {
-      const user = await prisma.user.findUnique({ where: { id: userId } });
-      if (user?.role !== "admin") {
-        return res.status(403).json({ message: "Not authorized" });
-      }
-    }
 
     const pdfBuffer = await generatePrescriptionPDF(prescription.consultation, prescription);
 
