@@ -242,6 +242,9 @@ export const registerAsDoctor = async (req, res) => {
     if (existingUser.role === "doctor") {
       return res.status(400).json({ error: "Already registered as a doctor" });
     }
+    if (existingUser.role !== "patient") {
+      return res.status(403).json({ error: "Only patients can apply to be a doctor" });
+    }
 
     const user = await prisma.user.update({
       where: { id: req.user.id },
