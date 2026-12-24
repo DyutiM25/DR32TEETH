@@ -5,7 +5,8 @@
   "main": "server.js",
   "type": "module",
   "scripts": {
-    "test": "node --test --test-reporter=spec test/patient-access.test.js",
+    "test": "node --test --test-concurrency=1 --test-reporter=spec test/*.test.js",
+    "race": "node scripts/booking-race.js",
     "dev": "nodemon server.js",
     "start": "node server.js"
   },

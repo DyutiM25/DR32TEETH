@@ -1,18 +1,30 @@
 import { prisma } from "../config/db.js";
 import { isApprovedDoctor } from "../middleware/patientAccess.js";
+import { generateStandardSlots, isPastSlot, isValidDate, slotProblem } from "../utils/clinicTime.js";
 
-// Standard working hours from 09:00 to 17:00 at 30-min intervals
-const generateStandardSlots = () => {
-    const slots = [];
-    const startHour = 9;
-    const endHour = 17;
-    for (let h = startHour; h < endHour; h++) {
-        const hourStr = h.toString().padStart(2, '0');
-        slots.push(`${hourStr}:00`);
-        slots.push(`${hourStr}:30`);
-    }
-    return slots;
-};
+const ACTIVE = { not: 'cancelled' };
+const SLOT_COLUMNS = ['doctorId', 'appointmentDate', 'startTime'];
+
+// True only when Postgres refused a second active booking for one slot, using the
+// index in the "one_active_booking_per_slot" migration. Any other database error
+// must not be reported as a taken slot.
+const isSlotConflict = (error) =>
+    error.code === 'P2002' &&
+    error.meta?.modelName === 'Appointment' &&
+    Array.isArray(error.meta.target) &&
+    error.meta.target.length === SLOT_COLUMNS.length &&
+    SLOT_COLUMNS.every((column) => error.meta.target.includes(column));
+
+const findSlotHolder = ({ doctorId, appointmentDate, startTime }) =>
+    prisma.appointment.findFirst({
+        where: { doctorId, appointmentDate, startTime, status: ACTIVE },
+        select: { patientId: true }
+    });
+
+const sendSlotConflict = (res, holder, patientId) =>
+    holder?.patientId === patientId
+        ? res.status(409).json({ code: 'ALREADY_BOOKED', message: "You already booked this slot" })
+        : res.status(409).json({ code: 'SLOT_TAKEN', message: "This slot was just taken. Please choose another time." });
 
 export const getDoctors = async (req, res) => {
     try {
@@ -39,20 +51,23 @@ export const getAvailableSlots = async (req, res) => {
         if (!doctorId || !date) {
             return res.status(400).json({ message: "doctorId and date are required" });
         }
-
-        const standardSlots = generateStandardSlots();
+        if (!isValidDate(date)) {
+            return res.status(400).json({ message: "Please choose a valid date." });
+        }
 
         const bookedAppointments = await prisma.appointment.findMany({
             where: {
                 doctorId,
                 appointmentDate: date,
-                status: { in: ['scheduled', 'in_progress'] }
+                status: ACTIVE
             },
             select: { startTime: true }
         });
 
         const bookedTimes = bookedAppointments.map(app => app.startTime);
-        const availableSlots = standardSlots.filter(slot => !bookedTimes.includes(slot));
+        const availableSlots = generateStandardSlots().filter(
+            slot => !bookedTimes.includes(slot) && !isPastSlot(date, slot)
+        );
 
         res.status(200).json({ availableSlots });
     } catch (error) {
@@ -70,19 +85,16 @@ export const bookAppointment = async (req, res) => {
             return res.status(400).json({ message: "Missing required fields" });
         }
 
-        // Check availability strictly to avoid double booking
-        const existing = await prisma.appointment.findFirst({
-            where: {
-                doctorId,
-                appointmentDate,
-                startTime,
-                status: { in: ['scheduled', 'in_progress'] }
-            }
-        });
-
-        if (existing) {
-            return res.status(409).json({ message: "This slot is no longer available" });
+        const problem = slotProblem(appointmentDate, startTime);
+        if (problem) {
+            return res.status(400).json({ message: problem });
         }
+
+        // A quick answer for the usual case. It can't stop two requests that arrive
+        // together; the database index does that when we create the row below.
+        const slot = { doctorId, appointmentDate, startTime };
+        const holder = await findSlotHolder(slot);
+        if (holder) return sendSlotConflict(res, holder, patientId);
 
         // Auto-assign token number (sequential per doctor per date)
         const lastToken = await prisma.appointment.findFirst({
@@ -93,16 +105,15 @@ export const bookAppointment = async (req, res) => {
 
         const tokenNumber = (lastToken?.tokenNumber || 0) + 1;
 
-        const appointment = await prisma.appointment.create({
-            data: {
-                patientId,
-                doctorId,
-                appointmentDate,
-                startTime,
-                reason,
-                tokenNumber
-            }
-        });
+        let appointment;
+        try {
+            appointment = await prisma.appointment.create({
+                data: { ...slot, patientId, reason, tokenNumber }
+            });
+        } catch (error) {
+            if (!isSlotConflict(error)) throw error;
+            return sendSlotConflict(res, await findSlotHolder(slot), patientId);
+        }
 
         res.status(201).json({ message: "Appointment booked successfully", appointment });
     } catch (error) {
@@ -167,11 +178,23 @@ export const updateAppointmentStatus = async (req, res) => {
             return res.status(409).json({ message: "Only the patient can reopen a cancelled appointment" });
         }
 
+        // Reopening takes the slot again, so it follows the same rules as booking
+        if (appointment.status === 'cancelled' && status !== 'cancelled') {
+            const problem = slotProblem(appointment.appointmentDate, appointment.startTime);
+            if (problem) return res.status(400).json({ message: problem });
+        }
+
         // Update only if the status is still the one we just checked
-        const { count } = await prisma.appointment.updateMany({
-            where: { id, status: appointment.status },
-            data: { status }
-        });
+        let count;
+        try {
+            ({ count } = await prisma.appointment.updateMany({
+                where: { id, status: appointment.status },
+                data: { status }
+            }));
+        } catch (error) {
+            if (!isSlotConflict(error)) throw error;
+            return sendSlotConflict(res, await findSlotHolder(appointment), userId);
+        }
         if (count === 0) {
             return res.status(409).json({ message: "This appointment was just changed. Please try again." });
         }
