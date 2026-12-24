@@ -109,6 +109,68 @@ describe("daily reset", () => {
     assert.equal((await app.call(realPatient, "GET", "/auth/profile")).body.user.firstName, "real-patient");
   });
 
+  const pretendItIsTomorrow = async () => {
+    const twoDaysAgo = new Date(Date.now() - 48 * 3600 * 1000);
+    await app.prisma.$executeRaw`UPDATE "user" SET "updatedAt" = ${twoDaysAgo} WHERE id = 'demo-doctor'`;
+  };
+
+  test("two people logging in at the same moment on a new day both get in, and the data is built once", async () => {
+    await book(await demo("patient"), "demo-doctor");
+    await pretendItIsTomorrow();
+    const results = await Promise.all([demo("patient"), demo("doctor")]);
+    assert.deepEqual(results.map((r) => r.status), [200, 200]);
+    assert.equal(await app.prisma.appointment.count(), 15);
+  });
+
+  test("someone still logged in from yesterday can't read yesterday's text", async () => {
+    const SECRET = "typed by an earlier visitor";
+    const doctor = await demo("doctor");
+    const patient = await demo("patient");
+    await app.call(patient, "POST", "/appointments/book", { doctorId: "demo-doctor", ...FUTURE, reason: SECRET });
+    const { appointments } = (await app.call(doctor, "GET", "/appointments/today")).body;
+    const visit = appointments.find((a) => a.patient.id === "demo-patient");
+    const { consultation } = (await app.call(doctor, "POST", "/consultations", {
+      appointmentId: visit.id, diagnosis: SECRET, symptoms: SECRET, notes: SECRET, treatmentPlan: SECRET, vitalBP: SECRET,
+    })).body;
+    const medicines = [{ name: SECRET, dosage: SECRET }];
+    assert.equal((await app.call(doctor, "POST", "/prescriptions", { consultationId: consultation.id, medicines, additionalNotes: SECRET })).status, 201);
+    assert.equal((await app.call(doctor, "POST", "/certificates", {
+      consultationId: consultation.id, reason: SECRET, validFrom: "2030-01-01", validTo: "2030-01-02", additionalNotes: SECRET,
+    })).status, 201);
+
+    const pages = async () => JSON.stringify(await Promise.all(
+      ["/appointments/my-appointments", "/consultations/my-history", "/prescriptions/my/all", "/certificates/my/all"]
+        .map(async (path) => (await app.call(patient, "GET", path)).body)
+    ));
+    assert.ok((await pages()).includes(SECRET), "same day: visible");
+
+    await pretendItIsTomorrow(); // and nobody logs in again
+    assert.ok(!(await pages()).includes(SECRET), "new day: gone from every page");
+
+    const everything = JSON.stringify(await Promise.all(
+      ["user", "appointment", "consultation", "prescription", "medicalCertificate"].map((table) => app.prisma[table].findMany())
+    ));
+    assert.ok(!everything.includes(SECRET), "new day: gone from the database");
+  });
+
+  test("a row that involves a real person is never deleted", async () => {
+    await demo("patient");
+    // The API refuses such bookings, so write them straight to the database.
+    const rows = await Promise.all([
+      [realPatient.id, "demo-doctor", "12:30"],
+      ["demo-patient", realDoctor.id, "13:00"],
+      [realPatient.id, realDoctor.id, "13:30"],
+    ].map(([patientId, doctorId, startTime]) =>
+      app.prisma.appointment.create({ data: { patientId, doctorId, startTime, appointmentDate: "2099-01-05" } })));
+    await app.prisma.consultation.create({
+      data: { appointmentId: rows[0].id, patientId: realPatient.id, doctorId: "demo-doctor", diagnosis: "Fake" },
+    });
+    await pretendItIsTomorrow();
+    assert.equal((await demo("patient")).status, 200);
+    assert.equal(await app.prisma.appointment.count({ where: { id: { in: rows.map((r) => r.id) } } }), 3);
+    assert.equal(await app.prisma.consultation.count({ where: { appointmentId: rows[0].id } }), 1);
+  });
+
   test("'today' is the clinic's date, not the UTC date", () => {
     // 20:00 UTC on 5 January is already 6 January in Hyderabad.
     const now = new Date("2030-01-05T20:00:00Z");
