@@ -49,6 +49,9 @@ model Appointment {
   doctor       User          @relation("DoctorAppointments", fields: [doctorId], references: [id])
   consultation Consultation?
 
+  // One active booking per doctor, date and time is enforced by the unique index
+  // "appointment_active_slot_key". Prisma can't describe an index with a WHERE
+  // clause here, so it exists only in the one_active_booking_per_slot migration.
   @@map("appointment")
 }
 

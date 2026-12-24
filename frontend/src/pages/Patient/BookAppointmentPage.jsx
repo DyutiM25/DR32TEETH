@@ -7,6 +7,7 @@ const BookAppointmentPage = () => {
   const [step, setStep] = useState(1);
   const [doctors, setDoctors] = useState([]);
   const [availableSlots, setAvailableSlots] = useState([]);
+  const [slotsRefresh, setSlotsRefresh] = useState(0);
   
   const [formData, setFormData] = useState({
     doctorId: "",
@@ -32,12 +33,11 @@ const BookAppointmentPage = () => {
     fetchDoctors();
   }, []);
 
-  // Fetch slots when doctor or date changes
+  // Fetch slots when doctor or date changes, or after a slot turns out to be taken
   useEffect(() => {
     const fetchSlots = async () => {
       if (formData.doctorId && formData.appointmentDate) {
         setLoading(true);
-        setError("");
         try {
           const res = await api.get(
             `/appointments/available-slots?doctorId=${formData.doctorId}&date=${formData.appointmentDate}`
@@ -51,13 +51,14 @@ const BookAppointmentPage = () => {
       }
     };
     fetchSlots();
-  }, [formData.doctorId, formData.appointmentDate]);
+  }, [formData.doctorId, formData.appointmentDate, slotsRefresh]);
 
   const handleChange = (e) => {
     setFormData({ ...formData, [e.target.name]: e.target.value });
     // If they change doc or date, clear the selected time
     if (e.target.name === 'doctorId' || e.target.name === 'appointmentDate') {
         setFormData(prev => ({...prev, startTime: ""}));
+        setError("");
     }
   };
 
@@ -76,6 +77,11 @@ const BookAppointmentPage = () => {
     } catch (err) {
       setError(err.response?.data?.message || "Failed to book appointment.");
       setLoading(false);
+      // 409: the slot was taken. 400: it has passed. Either way, show fresh slots.
+      if ([400, 409].includes(err.response?.status)) {
+        setFormData(prev => ({...prev, startTime: ""}));
+        setSlotsRefresh(n => n + 1);
+      }
     }
   };
 
