@@ -101,10 +101,12 @@ export async function startTestServer({ port, env: extraEnv = {}, nodeArgs = [] 
     };
   };
 
+  const raw = (path, options) => fetch(`http://127.0.0.1:${port}/api${path}`, options);
+
   const createUser = (name, data = {}) =>
     prisma.user.create({ data: { email: `${name}@example.test`, firstName: name, ...data } });
 
-  return { prisma, call, createUser, clearData, stop, getLog: () => log };
+  return { prisma, call, raw, createUser, clearData, stop, getLog: () => log };
 }
 
 // The headers Netlify adds when it forwards a visitor's request
