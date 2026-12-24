@@ -76,10 +76,19 @@ export const sendOtp = async (req, res) => {
     await redisClient.set(otpKey, otp, { EX: OTP_TTL });
 
     const requestId = uuidv4();
-    await redisClient.set(`otpreq:${requestId}`, email, { EX: OTP_TTL });
+    const requestKey = `otpreq:${requestId}`;
+    await redisClient.set(requestKey, email, { EX: OTP_TTL });
 
-    // send email
-    await sendOtpEmail(email, otp);
+    try {
+      await sendOtpEmail(email, otp);
+    } catch (err) {
+      console.error("OTP email failed:", err.message);
+      // The user never got this code, so it must not stay valid. If they asked
+      // again meanwhile, a newer code is stored: leave that one alone.
+      await redisClient.del(requestKey);
+      if ((await redisClient.get(otpKey)) === otp) await redisClient.del(otpKey);
+      return res.status(503).json({ error: "Couldn't send the code, try the demo login" });
+    }
 
     res.json({ message: "OTP sent", requestId });
   } catch (err) {

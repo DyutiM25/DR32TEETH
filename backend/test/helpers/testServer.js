@@ -30,7 +30,7 @@ export function testDatabaseUrl() {
   return value;
 }
 
-export async function startTestServer({ port }) {
+export async function startTestServer({ port, env: extraEnv = {}, nodeArgs = [] }) {
   const databaseUrl = testDatabaseUrl();
   const redisUrl = process.env.TEST_REDIS_URL || "redis://127.0.0.1:6379";
   requireLocalUrl("TEST_REDIS_URL", redisUrl);
@@ -44,7 +44,10 @@ export async function startTestServer({ port }) {
     JWT_ACCESS_SECRET: JWT_SECRET,
     COOKIE_NAME: "token",
     NODE_ENV: "test",
-    GOOGLE_APP_PASSWORD: "",
+    // Blank, so a key in backend/.env can never send a real email from a test
+    BREVO_API_KEY: "",
+    EMAIL_FROM: "",
+    ...extraEnv,
   };
   const prisma = new PrismaClient({ datasourceUrl: databaseUrl });
 
@@ -56,7 +59,7 @@ export async function startTestServer({ port }) {
   await clearData();
   execFileSync("npx", ["--no-install", "prisma", "migrate", "deploy"], { cwd: backendDir, env });
 
-  const server = spawn(process.execPath, ["server.js"], { cwd: backendDir, env });
+  const server = spawn(process.execPath, [...nodeArgs, "server.js"], { cwd: backendDir, env });
   let log = "";
   server.stdout.on("data", (chunk) => (log += chunk));
   server.stderr.on("data", (chunk) => (log += chunk));
@@ -93,7 +96,7 @@ export async function startTestServer({ port }) {
   const createUser = (name, data = {}) =>
     prisma.user.create({ data: { email: `${name}@example.test`, firstName: name, ...data } });
 
-  return { prisma, call, createUser, clearData, stop };
+  return { prisma, call, createUser, clearData, stop, getLog: () => log };
 }
 
 export const count = (results, status) => results.filter((r) => r.status === status).length;
