@@ -8,6 +8,10 @@ import { clinicToday, generateStandardSlots } from "./clinicTime.js";
 const PREFIX = "demo-";
 const LOCK_ID = 320032; // any fixed number; stops two resets running at once
 
+// Off switch: set DEMO_LOGIN_ENABLED to false and restart the server.
+export const isDemoEnabled = () =>
+  !["false", "off", "no", "0"].includes((process.env.DEMO_LOGIN_ENABLED ?? "").trim().toLowerCase());
+
 export const isDemoId = (id) => typeof id === "string" && id.startsWith(PREFIX);
 
 // There is no demo admin on purpose: admins can list every real user.
@@ -119,7 +123,8 @@ async function isFresh(db, now) {
 }
 
 // Rebuilds the demo data once per clinic day, so its dates stay current and
-// anything visitors typed is removed. Only rows of demo accounts are touched.
+// anything visitors typed is removed. Called on demo login and on every request
+// from a demo account, so nobody can still read text from an earlier day.
 export async function refreshDemoData(prisma, { force = false, now = new Date() } = {}) {
   if (!force && (await isFresh(prisma, now))) return false;
 
@@ -129,12 +134,13 @@ export async function refreshDemoData(prisma, { force = false, now = new Date() 
       // Another login may have done it while we waited.
       if (!force && (await isFresh(tx, now))) return false;
 
-      const ids = (await tx.user.findMany({ where: { id: { startsWith: PREFIX } }, select: { id: true } })).map((u) => u.id);
-      const theirs = { OR: [{ doctorId: { in: ids } }, { patientId: { in: ids } }] };
-      await tx.prescription.deleteMany({ where: { consultation: theirs } });
-      await tx.medicalCertificate.deleteMany({ where: { consultation: theirs } });
-      await tx.consultation.deleteMany({ where: theirs });
-      await tx.appointment.deleteMany({ where: theirs });
+      // Both people must be demo accounts, so a row with a real person in it is
+      // never deleted.
+      const demoOnly = { doctorId: { startsWith: PREFIX }, patientId: { startsWith: PREFIX } };
+      await tx.prescription.deleteMany({ where: { consultation: demoOnly } });
+      await tx.medicalCertificate.deleteMany({ where: { consultation: demoOnly } });
+      await tx.consultation.deleteMany({ where: demoOnly });
+      await tx.appointment.deleteMany({ where: demoOnly });
 
       for (const user of USERS) {
         await tx.user.upsert({ where: { id: user.id }, create: user, update: user });

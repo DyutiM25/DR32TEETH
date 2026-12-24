@@ -3,7 +3,7 @@ import jwt from "jsonwebtoken";
 import { prisma } from "../config/db.js";
 import { sendOtpEmail } from "../utils/email.js";
 import { checkCode, countAttempt, createCode, deleteCode, isEmail } from "../utils/loginCodes.js";
-import { DEMO_ACCOUNTS, isDemoId, refreshDemoData } from "../utils/demoData.js";
+import { DEMO_ACCOUNTS, isDemoEnabled, isDemoId, refreshDemoData } from "../utils/demoData.js";
 import dotenv from "dotenv";
 
 dotenv.config();
@@ -80,7 +80,10 @@ export const sendOtp = async (req, res) => {
       console.error("OTP email failed:", err.message);
       // The user never got this code, so it must not stay valid.
       await deleteCode(redisClient, email, otp);
-      return res.status(503).json({ error: "Couldn't send the code, try the demo login" });
+      const error = isDemoEnabled()
+        ? "Couldn't send the code, try the demo login"
+        : "Couldn't send the code. Please try again later.";
+      return res.status(503).json({ error });
     }
 
     res.json({ message: "OTP sent" });
@@ -144,6 +147,8 @@ export const verifyOtp = async (req, res) => {
 // 2b) demo login: a fixed fake account, no email needed
 export const demoLogin = async (req, res) => {
   try {
+    if (!isDemoEnabled()) return res.status(403).json({ error: "The demo is turned off" });
+
     const id = DEMO_ACCOUNTS.get(req.body.role);
     if (!id) return res.status(400).json({ error: "Choose the patient or doctor demo" });
 

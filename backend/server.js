@@ -12,6 +12,7 @@ import prescriptionRoutes from "./routes/prescriptionRoutes.js";
 import certificateRoutes from "./routes/certificateRoutes.js";
 import adminRoutes from "./routes/adminRoutes.js";
 import { clientIp } from "./utils/clientIp.js";
+import { isDemoEnabled } from "./utils/demoData.js";
 
 connectDB();
 
@@ -42,7 +43,9 @@ app.use("/api", (req, res, next) => {
 
 // Lets the website see that the server is awake. It also shows visitors which IP
 // address the login limits count them by, to check the proxy setup.
-app.get("/api/health", (req, res) => res.json({ status: "ok", ...clientIp(req) }));
+app.get("/api/health", (req, res) =>
+  res.json({ status: "ok", demoLogin: isDemoEnabled(), ...clientIp(req) })
+);
 
 app.use("/api/auth", authRoutes);
 app.use("/api/appointments", appointmentRoutes);

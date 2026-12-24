@@ -15,8 +15,17 @@ const LoginPage = () => {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [resendTimer, setResendTimer] = useState(0);
+  const [demoEnabled, setDemoEnabled] = useState(true);
 
   const otpRefs = useRef([]);
+
+  // The demo can be turned off on the server (DEMO_LOGIN_ENABLED)
+  useEffect(() => {
+    api
+      .get("/health")
+      .then((res) => setDemoEnabled(res.data.demoLogin !== false))
+      .catch(() => {}); // ServerNotice already tells the user
+  }, []);
 
   // Countdown timer for resend
   useEffect(() => {
@@ -289,7 +298,7 @@ const LoginPage = () => {
           )}
 
           {/* Demo login: shown on both steps, so it's there if the email fails */}
-          <div className="border-t border-gray-200 pt-6 space-y-3">
+          {demoEnabled && <div className="border-t border-gray-200 pt-6 space-y-3">
             <p className="text-center text-gray-500 text-sm">
               Just looking? Try the demo. No email needed.
             </p>
@@ -309,8 +318,9 @@ const LoginPage = () => {
             </div>
             <p className="text-center text-gray-400 text-xs">
               Fake data, shared by all visitors and reset every day.
+              Don't enter real personal information.
             </p>
-          </div>
+          </div>}
         </div>
       </div>
     </div>

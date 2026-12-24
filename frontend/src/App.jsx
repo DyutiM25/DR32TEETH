@@ -6,6 +6,7 @@ import DashboardPage from "./pages/DashboardPage";
 import BookAppointmentPage from "./pages/Patient/BookAppointmentPage";
 import DashboardLayout from "./components/layout/DashboardLayout";
 import PendingDoctorNotice from "./components/common/PendingDoctorNotice";
+import DemoBanner from "./components/common/DemoBanner";
 import ServerNotice from "./components/common/ServerNotice";
 
 // Patient pages
@@ -26,6 +27,7 @@ import AdminDashboardPage from "./pages/Admin/AdminDashboardPage";
 function App() {
   return (
     <>
+    <DemoBanner />
     <ServerNotice />
     <Routes>
       {/* Public */}

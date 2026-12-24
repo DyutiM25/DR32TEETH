@@ -1,7 +1,8 @@
 import jwt from "jsonwebtoken";
 import { prisma } from "../config/db.js";
+import { isDemoEnabled, isDemoId, refreshDemoData } from "../utils/demoData.js";
 
-export function verifyAccessToken(req, res, next) {
+export async function verifyAccessToken(req, res, next) {
   const token = req.cookies?.[process.env.COOKIE_NAME || "token"];
 
   if (!token) return res.status(401).json({ error: "No token" });
@@ -9,10 +10,20 @@ export function verifyAccessToken(req, res, next) {
   try {
     const payload = jwt.verify(token, process.env.JWT_ACCESS_SECRET);
     req.user = payload; // { id, email, iat, exp }
-    return next();
   } catch (err) {
     return res.status(401).json({ error: "Invalid or expired token" });
   }
+
+  if (isDemoId(req.user.id)) {
+    if (!isDemoEnabled()) return res.status(401).json({ error: "The demo is turned off" });
+    try {
+      await refreshDemoData(prisma);
+    } catch (err) {
+      console.error("Demo refresh error:", err);
+      return res.status(500).json({ error: "Couldn't load the demo. Please try again." });
+    }
+  }
+  return next();
 }
 
 // Role-based access control middleware
