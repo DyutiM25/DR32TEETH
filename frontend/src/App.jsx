@@ -6,6 +6,7 @@ import DashboardPage from "./pages/DashboardPage";
 import BookAppointmentPage from "./pages/Patient/BookAppointmentPage";
 import DashboardLayout from "./components/layout/DashboardLayout";
 import PendingDoctorNotice from "./components/common/PendingDoctorNotice";
+import ServerNotice from "./components/common/ServerNotice";
 
 // Patient pages
 import HealthDashboardPage from "./pages/Patient/HealthDashboardPage";
@@ -24,6 +25,8 @@ import AdminDashboardPage from "./pages/Admin/AdminDashboardPage";
 
 function App() {
   return (
+    <>
+    <ServerNotice />
     <Routes>
       {/* Public */}
       <Route path="/" element={<Home />} />
@@ -50,6 +53,7 @@ function App() {
       <Route path="/admin/users" element={<DashboardLayout><UserManagementPage /></DashboardLayout>} />
       <Route path="/admin/analytics" element={<DashboardLayout><AdminDashboardPage /></DashboardLayout>} />
     </Routes>
+    </>
   );
 }
 

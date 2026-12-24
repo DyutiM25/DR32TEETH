@@ -34,7 +34,7 @@ function setLoginCookie(res, user) {
   res.cookie("token", createAccessToken(user), {
     httpOnly: true,
     secure: production,
-    sameSite: production ? "none" : "lax",
+    sameSite: "lax", // the API shares the website's address, see netlify.toml
     maxAge: 1000 * 60 * 60 * 24,
   });
 }
@@ -319,7 +319,7 @@ export const logout = async (req, res) => {
     const cookieOptions = {
       httpOnly: true,
       secure: process.env.NODE_ENV === "production",
-      sameSite: process.env.NODE_ENV === "production" ? "none" : "lax",
+      sameSite: "lax",
     };
 
     res.clearCookie(cookieName, cookieOptions);

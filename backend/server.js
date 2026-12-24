@@ -11,6 +11,7 @@ import consultationRoutes from "./routes/consultationRoutes.js";
 import prescriptionRoutes from "./routes/prescriptionRoutes.js";
 import certificateRoutes from "./routes/certificateRoutes.js";
 import adminRoutes from "./routes/adminRoutes.js";
+import { clientIp } from "./utils/clientIp.js";
 
 connectDB();
 
@@ -32,6 +33,16 @@ app.use(
 );
 app.use(morgan("dev"));
 app.use(cookieParser());
+
+// Replies hold personal data: no proxy or browser may store them
+app.use("/api", (req, res, next) => {
+  res.set("Cache-Control", "private, no-store");
+  next();
+});
+
+// Lets the website see that the server is awake. It also shows visitors which IP
+// address the login limits count them by, to check the proxy setup.
+app.get("/api/health", (req, res) => res.json({ status: "ok", ...clientIp(req) }));
 
 app.use("/api/auth", authRoutes);
 app.use("/api/appointments", appointmentRoutes);
