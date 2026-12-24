@@ -6,10 +6,12 @@
 import { execFileSync, spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import jwt from "jsonwebtoken";
+import { createClient } from "redis";
 import { PrismaClient } from "@prisma/client";
 
 const LOCAL_HOSTS = ["localhost", "127.0.0.1", "[::1]"];
 const JWT_SECRET = "test-only-secret";
+const PROXY_SECRET = "test-only-proxy-secret";
 export const backendDir = fileURLToPath(new URL("../..", import.meta.url));
 
 function requireLocalUrl(name, value) {
@@ -45,6 +47,7 @@ export async function startTestServer({ port, env: extraEnv = {}, nodeArgs = [] 
     COOKIE_NAME: "token",
     NODE_ENV: "test",
     // Blank, so a key in backend/.env can never send a real email from a test
+    API_PROXY_SECRET: PROXY_SECRET,
     BREVO_API_KEY: "",
     EMAIL_FROM: "",
     ...extraEnv,
@@ -55,6 +58,11 @@ export async function startTestServer({ port, env: extraEnv = {}, nodeArgs = [] 
     const [{ exists }] = await prisma.$queryRaw`SELECT to_regclass('"user"') IS NOT NULL AS exists`;
     if (exists) await prisma.$executeRawUnsafe('TRUNCATE "user" CASCADE');
   };
+
+  // Attempts are counted for an hour, so start each run with empty counters
+  const redis = await createClient({ url: redisUrl }).connect();
+  for await (const keys of redis.scanIterator({ MATCH: "limit:*" })) if (keys.length) await redis.del(keys);
+  await redis.close();
 
   await clearData();
   execFileSync("npx", ["--no-install", "prisma", "migrate", "deploy"], { cwd: backendDir, env });
@@ -78,12 +86,12 @@ export async function startTestServer({ port, env: extraEnv = {}, nodeArgs = [] 
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
 
-  const call = async (user, method, path, body) => {
+  const call = async (user, method, path, body, headers) => {
     // user: a database user, { cookie } from an earlier login, or null if signed out
     const cookie = user && (user.cookie ?? `token=${jwt.sign({ id: user.id, email: user.email }, JWT_SECRET)}`);
     const res = await fetch(`http://127.0.0.1:${port}/api${path}`, {
       method,
-      headers: { "content-type": "application/json", ...(cookie && { cookie }) },
+      headers: { "content-type": "application/json", ...(cookie && { cookie }), ...headers },
       body: body && JSON.stringify(body),
     });
     return {
@@ -98,5 +106,11 @@ export async function startTestServer({ port, env: extraEnv = {}, nodeArgs = [] 
 
   return { prisma, call, createUser, clearData, stop, getLog: () => log };
 }
+
+// The headers Netlify adds when it forwards a visitor's request
+export const viaNetlify = (ip, { secret = PROXY_SECRET, ...options } = {}) => ({
+  "x-nf-client-connection-ip": ip,
+  "x-nf-sign": jwt.sign({}, secret, { issuer: "netlify", expiresIn: 60, ...options }),
+});
 
 export const count = (results, status) => results.filter((r) => r.status === status).length;
