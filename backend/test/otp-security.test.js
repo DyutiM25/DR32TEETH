@@ -164,7 +164,7 @@ describe("the IP address can't be faked", () => {
 });
 
 test("codes come from crypto.randomInt, not Math.random", () => {
-  const source = readFileSync(new URL("../controllers/authController.js", import.meta.url), "utf8");
+  const source = readFileSync(new URL("../utils/loginCodes.js", import.meta.url), "utf8");
   assert.ok(source.includes("randomInt(100000, 1000000)"));
   assert.ok(!source.includes("Math.random"));
 });

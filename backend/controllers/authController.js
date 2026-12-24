@@ -1,8 +1,8 @@
 import { createClient } from "redis";
-import { v4 as uuidv4 } from "uuid";
 import jwt from "jsonwebtoken";
 import { prisma } from "../config/db.js";
 import { sendOtpEmail } from "../utils/email.js";
+import { checkCode, countAttempt, createCode, deleteCode, isEmail } from "../utils/loginCodes.js";
 import { DEMO_ACCOUNTS, isDemoId, refreshDemoData } from "../utils/demoData.js";
 import dotenv from "dotenv";
 
@@ -19,13 +19,6 @@ await redisClient.connect();
 console.log("Connected to Redis");
 
 // helpers
-const OTP_TTL = 5 * 60; // 5 minutes
-
-// generate OTP
-function genOtp() {
-  return Math.floor(100000 + Math.random() * 900000).toString();
-}
-
 // create JWT
 function createAccessToken(user) {
   return jwt.sign(
@@ -63,38 +56,44 @@ const refuseDemoChange = (res) => {
   return res.status(403).json({ error: message, message });
 };
 
+const refuseTooMany = (res, seconds) => {
+  const minutes = Math.ceil(seconds / 60);
+  return res
+    .status(429)
+    .set("Retry-After", String(seconds))
+    .json({ error: `Too many attempts. Please try again in ${minutes} minute${minutes === 1 ? "" : "s"}.` });
+};
+
 // 1) send OTP
 export const sendOtp = async (req, res) => {
   try {
     const { email } = req.body;
-    if (!email) return res.status(400).json({ error: "Email required" });
+    if (!isEmail(email)) return res.status(400).json({ error: "Please enter a valid email address" });
 
-    const otp = genOtp();
-    const otpKey = `otp:${email}`;
+    const wait = await countAttempt(redisClient, "send", email, req);
+    if (wait) return refuseTooMany(res, wait);
 
-    // store OTP in redis with TTL
-    await redisClient.set(otpKey, otp, { EX: OTP_TTL });
-
-    const requestId = uuidv4();
-    const requestKey = `otpreq:${requestId}`;
-    await redisClient.set(requestKey, email, { EX: OTP_TTL });
-
+    const otp = await createCode(redisClient, email);
     try {
       await sendOtpEmail(email, otp);
     } catch (err) {
       console.error("OTP email failed:", err.message);
-      // The user never got this code, so it must not stay valid. If they asked
-      // again meanwhile, a newer code is stored: leave that one alone.
-      await redisClient.del(requestKey);
-      if ((await redisClient.get(otpKey)) === otp) await redisClient.del(otpKey);
+      // The user never got this code, so it must not stay valid.
+      await deleteCode(redisClient, email, otp);
       return res.status(503).json({ error: "Couldn't send the code, try the demo login" });
     }
 
-    res.json({ message: "OTP sent", requestId });
+    res.json({ message: "OTP sent" });
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: "Failed to send OTP" });
   }
+};
+
+const CODE_ERRORS = {
+  missing: "OTP expired or not found",
+  wrong: "Invalid OTP",
+  locked: "Too many wrong guesses. Please request a new code.",
 };
 
 // 2) verify OTP -> authenticate, set cookie
@@ -102,14 +101,15 @@ export const verifyOtp = async (req, res) => {
   try {
     const { email, otp } = req.body;
 
-    if (!email || !otp)
+    if (!isEmail(email) || typeof otp !== "string" || !otp)
       return res.status(400).json({ error: "Email and OTP are required" });
 
-    const otpKey = `otp:${email}`;
-    const stored = await redisClient.get(otpKey);
-    if (!stored)
-      return res.status(400).json({ error: "OTP expired or not found" });
-    if (stored !== otp) return res.status(400).json({ error: "Invalid OTP" });
+    const wait = await countAttempt(redisClient, "guess", email, req);
+    if (wait) return refuseTooMany(res, wait);
+
+    // A right guess uses the code up, so it can't log in twice
+    const result = await checkCode(redisClient, email, otp);
+    if (result !== "ok") return res.status(400).json({ error: CODE_ERRORS[result] });
 
     // OTP valid -> find or create user
     let user = await prisma.user.findUnique({ where: { email } });
@@ -125,9 +125,6 @@ export const verifyOtp = async (req, res) => {
       });
       isNewUser = true;
     }
-
-    // Clear OTP (single use)
-    await redisClient.del(otpKey);
 
     setLoginCookie(res, user);
 

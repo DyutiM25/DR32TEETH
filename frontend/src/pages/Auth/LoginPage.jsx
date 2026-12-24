@@ -74,7 +74,7 @@ const LoginPage = () => {
         navigate("/dashboard");
       }
     } catch (err) {
-      setError(err.response?.data?.message || "Invalid OTP. Please try again.");
+      setError(err.response?.data?.error || "Couldn't check the code. Please try again.");
     } finally {
       setLoading(false);
     }
