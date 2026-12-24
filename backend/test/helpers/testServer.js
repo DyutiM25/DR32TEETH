@@ -76,13 +76,18 @@ export async function startTestServer({ port }) {
   }
 
   const call = async (user, method, path, body) => {
-    const token = jwt.sign({ id: user.id, email: user.email }, JWT_SECRET);
+    // user: a database user, { cookie } from an earlier login, or null if signed out
+    const cookie = user && (user.cookie ?? `token=${jwt.sign({ id: user.id, email: user.email }, JWT_SECRET)}`);
     const res = await fetch(`http://127.0.0.1:${port}/api${path}`, {
       method,
-      headers: { "content-type": "application/json", cookie: `token=${token}` },
+      headers: { "content-type": "application/json", ...(cookie && { cookie }) },
       body: body && JSON.stringify(body),
     });
-    return { status: res.status, body: await res.json() };
+    return {
+      status: res.status,
+      body: await res.json(),
+      cookie: res.headers.getSetCookie()[0]?.split(";")[0],
+    };
   };
 
   const createUser = (name, data = {}) =>

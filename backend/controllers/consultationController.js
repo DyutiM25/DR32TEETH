@@ -1,4 +1,5 @@
 import { prisma } from "../config/db.js";
+import { clinicToday } from "../utils/clinicTime.js";
 
 // Doctor starts a consultation for an appointment
 export const startConsultation = async (req, res) => {
@@ -192,7 +193,7 @@ export const getMyHistory = async (req, res) => {
 export const getDoctorStats = async (req, res) => {
   try {
     const doctorId = req.user.id;
-    const today = new Date().toISOString().split('T')[0];
+    const today = clinicToday();
 
     const [totalConsultations, todayAppointments, completedToday, totalPatients] = await Promise.all([
       prisma.consultation.count({ where: { doctorId } }),

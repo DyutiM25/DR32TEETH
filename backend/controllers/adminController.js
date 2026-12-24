@@ -1,9 +1,10 @@
 import { prisma } from "../config/db.js";
+import { clinicToday } from "../utils/clinicTime.js";
 
 // Dashboard overview stats
 export const getDashboardStats = async (req, res) => {
   try {
-    const today = new Date().toISOString().split('T')[0];
+    const today = clinicToday();
 
     const [totalPatients, totalDoctors, totalAppointments, todayAppointments, pendingDoctors, totalConsultations] = await Promise.all([
       prisma.user.count({ where: { role: "patient" } }),
