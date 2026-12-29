@@ -35,7 +35,7 @@ if (!requireLocalUrl("TEST_DATABASE_URL", DATABASE_URL).pathname.endsWith("_test
 }
 requireLocalUrl("TEST_REDIS_URL", REDIS_URL);
 
-const PORT = process.env.TEST_PORT || "53998";
+const PORT = process.env.TEST_PORT || "23998";
 const API = `http://127.0.0.1:${PORT}/api`;
 const JWT_SECRET = "test-only-secret";
 const backendDir = fileURLToPath(new URL("..", import.meta.url));

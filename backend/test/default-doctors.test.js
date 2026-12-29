@@ -10,7 +10,7 @@ let app, patient, otherPatient;
 
 // The server adds the doctors when it starts, so the data is not cleared between tests
 before(async () => {
-  app = await startTestServer({ port: 53987 });
+  app = await startTestServer({ port: 23987 });
   patient = await app.createUser("new-patient");
   otherPatient = await app.createUser("other-patient");
 });

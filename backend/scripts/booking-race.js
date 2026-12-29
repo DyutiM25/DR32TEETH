@@ -11,7 +11,7 @@ if (![trials, patientCount].every((n) => Number.isInteger(n) && n > 0)) {
   throw new Error("Usage: booking-race.js [trials] [patients]");
 }
 
-const app = await startTestServer({ port: 53994 });
+const app = await startTestServer({ port: 23994 });
 let failed = false;
 try {
   const doctor = await app.createUser("doctor", { role: "doctor" });

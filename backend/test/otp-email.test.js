@@ -27,7 +27,7 @@ before(async () => {
   await new Promise((resolve) => fake.listen(0, "127.0.0.1", resolve));
 
   app = await startTestServer({
-    port: 53992,
+    port: 23992,
     nodeArgs: ["--import", new URL("./helpers/redirectEmail.js", import.meta.url).href],
     env: {
       FAKE_EMAIL_URL: `http://127.0.0.1:${fake.address().port}/`,
