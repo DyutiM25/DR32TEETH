@@ -1,0 +1,17 @@
+# The website and the API share one address, so the login cookie is first-party.
+# Order matters: the first match wins. These rules can't be in a _redirects file,
+# because Netlify reads that file first and only signs proxy rules listed here.
+
+[[redirects]]
+  from = "/api/*"
+  to = "https://dr32teeth.onrender.com/api/:splat"
+  status = 200
+  force = true
+  # The name of the variable that holds the secret, not the secret itself.
+  # The API uses the signature to know that the visitor's IP address is real.
+  signed = "API_PROXY_SECRET"
+
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200

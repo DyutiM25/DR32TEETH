@@ -14,6 +14,7 @@ import { execFileSync, spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import jwt from "jsonwebtoken";
 import { PrismaClient } from "@prisma/client";
+import { clinicToday } from "../utils/clinicTime.js";
 
 const LOCAL_HOSTS = ["localhost", "127.0.0.1", "[::1]"];
 
@@ -98,7 +99,7 @@ const createAppointment = (patient, doctor, status = "scheduled", startTime = "1
     data: {
       patientId: patient.id,
       doctorId: doctor.id,
-      appointmentDate: new Date().toISOString().split("T")[0],
+      appointmentDate: clinicToday(),
       startTime,
       status,
     },

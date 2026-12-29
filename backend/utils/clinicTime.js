@@ -17,17 +17,20 @@ export const isValidDate = (date) => {
   return !Number.isNaN(parsed.getTime()) && parsed.toISOString().startsWith(date);
 };
 
+const clinicTimeZone = () => process.env.CLINIC_TIMEZONE || DEFAULT_TIMEZONE;
+
+// "YYYY-MM-DD HH:MM" on the clinic's wall clock
+const clinicClock = (now, timeZone) =>
+  now.toLocaleString("sv-SE", { timeZone, dateStyle: "short", timeStyle: "short" });
+
+// Today's date at the clinic, which can differ from the date in UTC
+export const clinicToday = (now = new Date(), timeZone = clinicTimeZone()) =>
+  clinicClock(now, timeZone).slice(0, 10);
+
 // True once the slot has started, by the clock on the clinic's wall.
 // Both sides are "YYYY-MM-DD HH:MM", so comparing text compares time.
-export const isPastSlot = (
-  date,
-  time,
-  now = new Date(),
-  timeZone = process.env.CLINIC_TIMEZONE || DEFAULT_TIMEZONE
-) => {
-  const clinicNow = now.toLocaleString("sv-SE", { timeZone, dateStyle: "short", timeStyle: "short" });
-  return `${date} ${time}` <= clinicNow;
-};
+export const isPastSlot = (date, time, now = new Date(), timeZone = clinicTimeZone()) =>
+  `${date} ${time}` <= clinicClock(now, timeZone);
 
 // Why this slot can't be booked, or null if it can
 export const slotProblem = (date, time) => {

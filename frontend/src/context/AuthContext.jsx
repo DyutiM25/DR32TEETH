@@ -29,13 +29,18 @@ export const AuthProvider = ({ children }) => {
         return res.data;
     };
 
+    const loginDemo = async (role) => {
+        const res = await api.post("/auth/demo-login", { role });
+        setUser(res.data.user);
+    };
+
     const logout = async () => {
         await api.post("/auth/logout");
         setUser(null);
     };
 
     return (
-        <AuthContext.Provider value={{ user, setUser, login, logout, loading }}>
+        <AuthContext.Provider value={{ user, setUser, login, loginDemo, logout, loading }}>
             {children}
         </AuthContext.Provider>
     );

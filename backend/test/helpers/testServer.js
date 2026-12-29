@@ -6,10 +6,12 @@
 import { execFileSync, spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import jwt from "jsonwebtoken";
+import { createClient } from "redis";
 import { PrismaClient } from "@prisma/client";
 
 const LOCAL_HOSTS = ["localhost", "127.0.0.1", "[::1]"];
 const JWT_SECRET = "test-only-secret";
+const PROXY_SECRET = "test-only-proxy-secret";
 export const backendDir = fileURLToPath(new URL("../..", import.meta.url));
 
 function requireLocalUrl(name, value) {
@@ -30,7 +32,7 @@ export function testDatabaseUrl() {
   return value;
 }
 
-export async function startTestServer({ port }) {
+export async function startTestServer({ port, env: extraEnv = {}, nodeArgs = [] }) {
   const databaseUrl = testDatabaseUrl();
   const redisUrl = process.env.TEST_REDIS_URL || "redis://127.0.0.1:6379";
   requireLocalUrl("TEST_REDIS_URL", redisUrl);
@@ -44,7 +46,11 @@ export async function startTestServer({ port }) {
     JWT_ACCESS_SECRET: JWT_SECRET,
     COOKIE_NAME: "token",
     NODE_ENV: "test",
-    GOOGLE_APP_PASSWORD: "",
+    // Blank, so a key in backend/.env can never send a real email from a test
+    API_PROXY_SECRET: PROXY_SECRET,
+    BREVO_API_KEY: "",
+    EMAIL_FROM: "",
+    ...extraEnv,
   };
   const prisma = new PrismaClient({ datasourceUrl: databaseUrl });
 
@@ -53,10 +59,15 @@ export async function startTestServer({ port }) {
     if (exists) await prisma.$executeRawUnsafe('TRUNCATE "user" CASCADE');
   };
 
+  // Attempts are counted for an hour, so start each run with empty counters
+  const redis = await createClient({ url: redisUrl }).connect();
+  for await (const keys of redis.scanIterator({ MATCH: "limit:*" })) if (keys.length) await redis.del(keys);
+  await redis.close();
+
   await clearData();
   execFileSync("npx", ["--no-install", "prisma", "migrate", "deploy"], { cwd: backendDir, env });
 
-  const server = spawn(process.execPath, ["server.js"], { cwd: backendDir, env });
+  const server = spawn(process.execPath, [...nodeArgs, "server.js"], { cwd: backendDir, env });
   let log = "";
   server.stdout.on("data", (chunk) => (log += chunk));
   server.stderr.on("data", (chunk) => (log += chunk));
@@ -75,20 +86,33 @@ export async function startTestServer({ port }) {
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
 
-  const call = async (user, method, path, body) => {
-    const token = jwt.sign({ id: user.id, email: user.email }, JWT_SECRET);
+  const call = async (user, method, path, body, headers) => {
+    // user: a database user, { cookie } from an earlier login, or null if signed out
+    const cookie = user && (user.cookie ?? `token=${jwt.sign({ id: user.id, email: user.email }, JWT_SECRET)}`);
     const res = await fetch(`http://127.0.0.1:${port}/api${path}`, {
       method,
-      headers: { "content-type": "application/json", cookie: `token=${token}` },
+      headers: { "content-type": "application/json", ...(cookie && { cookie }), ...headers },
       body: body && JSON.stringify(body),
     });
-    return { status: res.status, body: await res.json() };
+    return {
+      status: res.status,
+      body: await res.json(),
+      cookie: res.headers.getSetCookie()[0]?.split(";")[0],
+    };
   };
+
+  const raw = (path, options) => fetch(`http://127.0.0.1:${port}/api${path}`, options);
 
   const createUser = (name, data = {}) =>
     prisma.user.create({ data: { email: `${name}@example.test`, firstName: name, ...data } });
 
-  return { prisma, call, createUser, clearData, stop };
+  return { prisma, call, raw, createUser, clearData, stop, getLog: () => log };
 }
+
+// The headers Netlify adds when it forwards a visitor's request
+export const viaNetlify = (ip, { secret = PROXY_SECRET, ...options } = {}) => ({
+  "x-nf-client-connection-ip": ip,
+  "x-nf-sign": jwt.sign({}, secret, { issuer: "netlify", expiresIn: 60, ...options }),
+});
 
 export const count = (results, status) => results.filter((r) => r.status === status).length;

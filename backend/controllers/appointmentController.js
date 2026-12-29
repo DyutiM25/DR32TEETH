@@ -1,6 +1,7 @@
 import { prisma } from "../config/db.js";
 import { isApprovedDoctor } from "../middleware/patientAccess.js";
-import { generateStandardSlots, isPastSlot, isValidDate, slotProblem } from "../utils/clinicTime.js";
+import { clinicToday, generateStandardSlots, isPastSlot, isValidDate, slotProblem } from "../utils/clinicTime.js";
+import { isDemoId } from "../utils/demoData.js";
 
 const ACTIVE = { not: 'cancelled' };
 const SLOT_COLUMNS = ['doctorId', 'appointmentDate', 'startTime'];
@@ -29,7 +30,12 @@ const sendSlotConflict = (res, holder, patientId) =>
 export const getDoctors = async (req, res) => {
     try {
         const doctors = await prisma.user.findMany({
-            where: { role: 'doctor', isApproved: true },
+            // Demo accounts see only demo doctors, and real accounts only real ones
+            where: {
+                role: 'doctor',
+                isApproved: true,
+                ...(isDemoId(req.user.id) ? { id: { startsWith: 'demo-' } } : { NOT: { id: { startsWith: 'demo-' } } })
+            },
             select: {
                 id: true,
                 firstName: true,
@@ -83,6 +89,11 @@ export const bookAppointment = async (req, res) => {
 
         if (!doctorId || !appointmentDate || !startTime) {
             return res.status(400).json({ message: "Missing required fields" });
+        }
+
+        // Anyone can log in as the demo doctor, so real patients must never book them
+        if (isDemoId(patientId) !== isDemoId(doctorId)) {
+            return res.status(400).json({ message: "Please choose a doctor from the list." });
         }
 
         const problem = slotProblem(appointmentDate, startTime);
@@ -210,7 +221,7 @@ export const updateAppointmentStatus = async (req, res) => {
 export const getTodayAppointments = async (req, res) => {
     try {
         const userId = req.user.id;
-        const today = new Date().toISOString().split('T')[0]; // YYYY-MM-DD
+        const today = clinicToday();
 
         const appointments = await prisma.appointment.findMany({
             where: {
