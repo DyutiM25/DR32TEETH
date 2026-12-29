@@ -51,8 +51,13 @@ const DELETE_IF_SAME = `
 
 const run = (redis, script, keys, args) => redis.eval(script, { keys, arguments: args.map(String) });
 
+// ".example" can never receive email. The demo and sample accounts use it, so
+// refusing it here also means nobody can log in to them with a code.
 export const isEmail = (email) =>
-  typeof email === "string" && email.length <= 254 && /^[^\s@]+@[^\s@]+$/.test(email);
+  typeof email === "string" &&
+  email.length <= 254 &&
+  /^[^\s@]+@[^\s@]+$/.test(email) &&
+  !/\.example$/i.test(email);
 
 // Returns 0 if the request may go on, or the seconds to wait.
 export function countAttempt(redis, action, email, req) {
