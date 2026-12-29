@@ -176,8 +176,8 @@ const DashboardLayout = ({ children }) => {
           })}
         </nav>
 
-        {/* Logout */}
-        <div className="p-3 border-t border-gray-100">
+        {/* Logout. Sticky, because the demo banner pushes the sidebar's end off the screen */}
+        <div className="sticky bottom-0 bg-white p-3 border-t border-gray-100">
           <button
             id="logout-button"
             onClick={handleLogout}
