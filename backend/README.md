@@ -1,74 +1,29 @@
-# DR32TEETH - Backend API
+# DR32TEETH API
 
-This is the backend server for the DR32TEETH platform, built using Node.js, Express, and Prisma.
+The Node.js and Express API behind [DR32TEETH](../README.md). It uses PostgreSQL through Prisma, and Redis for login codes and their limits.
 
-## 🚀 Features
+The [main README](../README.md) covers [setup](../README.md#run-it-on-your-computer), [tests](../README.md#tests) and [who can open patient records](../README.md#who-can-open-patient-records).
 
-- **Authentication**: JWT-based authentication with role-based access control (Admin, Doctor, Patient).
-- **Appointment System**: API endpoints for booking, canceling, and managing medical appointments.
-- **Consultations**: Manage patient-doctor interactions and history.
-- **Document Generation**: Automated PDF generation for prescriptions and medical certificates using `PDFKit`.
-- **Database Management**: Seamless data handling with Prisma ORM and MySQL.
-- **Caching**: Redis integration for session management and performance optimization.
+## Where things are
 
-## 🛠️ Tech Stack
+| Folder | What's in it |
+|---|---|
+| `routes/` | API addresses, and who may call each one |
+| `middleware/` | Login, role and patient record checks |
+| `controllers/` | What each request does |
+| `prisma/` | Database tables and migrations |
+| `utils/` | Emails, PDFs, login codes, time slots and demo data |
+| `scripts/` | Double-booking simulation and demo data reset |
+| `test/` | Tests that call the real server |
 
-- **Framework**: Express.js
-- **Runtime**: Node.js
-- **Database**: MySQL
-- **ORM**: Prisma
-- **Cache**: Redis
-- **Security**: bcryptjs for hashing, JWT for token management
-- **Mail**: Nodemailer for system notifications
+## Commands
 
-## 📂 Directory Structure
+| Command | What it does |
+|---|---|
+| `npm run dev` | Starts the API and restarts it when code changes |
+| `npm start` | Starts the API |
+| `npm test` | Runs the tests. Needs a test database |
+| `npm run race` | Runs the double-booking simulation. Needs a test database |
+| `npm run seed:demo` | Resets the demo data in the database set in `.env` |
 
-```text
-backend/
-├── config/             # Configuration files (DB, etc.)
-├── controllers/        # Business logic for each route
-├── middleware/         # Auth and validation middleware
-├── prisma/             # Prisma schema and migrations
-├── routes/             # API route definitions
-├── utils/              # Helper functions (PDF gen, mailer)
-└── server.js           # Entry point
-```
-
-## ⚙️ Setup & Installation
-
-1. **Install Dependencies**
-   ```bash
-   npm install
-   ```
-
-2. **Environment Variables**
-   Create a `.env` file in the root of the `backend` directory:
-   ```env
-   DATABASE_URL="mysql://user:password@localhost:3306/dr32teeth"
-   JWT_SECRET="your_secret_key"
-   REDIS_URL="redis://localhost:6379"
-   PORT=5000
-   ```
-
-3. **Database Setup**
-   ```bash
-   npx prisma generate
-   npx prisma db push
-   ```
-
-4. **Run the Server**
-   ```bash
-   # Development mode
-   npm run dev
-
-   # Production mode
-   npm start
-   ```
-
-## 🔗 API Endpoints
-
-- `POST /api/auth/login` - User login
-- `POST /api/auth/register` - User registration
-- `GET /api/appointments` - Fetch appointments
-- `POST /api/prescriptions` - Generate prescription PDF
-- `GET /api/admin/stats` - Admin dashboard stats (Admin Only)
+Settings are listed in [.env.example](.env.example).
