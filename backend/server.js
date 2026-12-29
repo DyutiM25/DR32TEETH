@@ -1,6 +1,6 @@
 import "dotenv/config";
 import express from "express";
-import connectDB from "./config/db.js";
+import connectDB, { prisma } from "./config/db.js";
 import cookieParser from "cookie-parser";
 import morgan from "morgan";
 import cors from "cors";
@@ -13,8 +13,15 @@ import certificateRoutes from "./routes/certificateRoutes.js";
 import adminRoutes from "./routes/adminRoutes.js";
 import { clientIp } from "./utils/clientIp.js";
 import { isDemoEnabled } from "./utils/demoData.js";
+import { addDefaultDoctors } from "./utils/defaultDoctors.js";
 
-connectDB();
+await connectDB();
+try {
+  await addDefaultDoctors(prisma);
+} catch (err) {
+  // The rest of the app still works without them
+  console.error("Couldn't add the default doctors:", err.message);
+}
 
 const app = express();
 const port = process.env.PORT || 3000;

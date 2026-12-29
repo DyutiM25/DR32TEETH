@@ -6,6 +6,7 @@ const BookAppointmentPage = () => {
   const navigate = useNavigate();
   const [step, setStep] = useState(1);
   const [doctors, setDoctors] = useState([]);
+  const [doctorsState, setDoctorsState] = useState("loading"); // "loading", "loaded" or "failed"
   const [availableSlots, setAvailableSlots] = useState([]);
   const [slotsRefresh, setSlotsRefresh] = useState(0);
   
@@ -26,8 +27,10 @@ const BookAppointmentPage = () => {
       try {
         const res = await api.get("/appointments/doctors");
         setDoctors(res.data.doctors);
+        setDoctorsState("loaded");
       } catch (err) {
         console.error("Failed to load doctors", err);
+        setDoctorsState("failed");
       }
     };
     fetchDoctors();
@@ -121,13 +124,25 @@ const BookAppointmentPage = () => {
                 required
                 className="mt-1 block w-full pl-3 pr-10 py-2 text-base border-gray-300 focus:outline-none focus:ring-[#009688] focus:border-[#009688] sm:text-sm rounded-md border"
               >
-                <option value="" disabled>Select a doctor</option>
+                <option value="" disabled>
+                  {doctorsState === "loading" ? "Loading doctors..." : "Select a doctor"}
+                </option>
                 {doctors.map((doc) => (
                   <option key={doc.id} value={doc.id}>
-                    Dr. {doc.firstName} {doc.lastName}
+                    Dr. {doc.firstName} {doc.lastName}{doc.specialization && ` - ${doc.specialization}`}
                   </option>
                 ))}
               </select>
+              {doctorsState === "failed" && (
+                <p role="alert" className="mt-2 text-sm text-red-500">
+                  Couldn't load the doctors. Please refresh the page to try again.
+                </p>
+              )}
+              {doctorsState === "loaded" && doctors.length === 0 && (
+                <p className="mt-2 text-sm text-gray-600">
+                  No doctors are available right now. Please check back later.
+                </p>
+              )}
             </div>
 
             <div>

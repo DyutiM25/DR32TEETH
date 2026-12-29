@@ -14,7 +14,7 @@ test("demo login is refused and creates nothing", async () => {
   assert.equal(res.status, 403);
   assert.equal(res.body.error, "The demo is turned off");
   assert.equal(res.cookie, undefined);
-  assert.equal(await app.prisma.user.count(), 0);
+  assert.equal(await app.prisma.user.count({ where: { id: { startsWith: "demo-" } } }), 0);
 });
 
 test("a demo login from before it was turned off stops working", async () => {
