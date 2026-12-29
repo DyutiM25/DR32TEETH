@@ -7,7 +7,7 @@ import { startTestServer, viaNetlify } from "./helpers/testServer.js";
 const root = new URL("../../", import.meta.url);
 let app;
 before(async () => {
-  app = await startTestServer({ port: 53990, env: { NODE_ENV: "production" } });
+  app = await startTestServer({ port: 23990, env: { NODE_ENV: "production" } });
 });
 after(() => app?.stop());
 

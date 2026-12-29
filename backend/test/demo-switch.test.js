@@ -5,7 +5,7 @@ import { startTestServer } from "./helpers/testServer.js";
 
 let app;
 before(async () => {
-  app = await startTestServer({ port: 53988, env: { DEMO_LOGIN_ENABLED: "false" } });
+  app = await startTestServer({ port: 23988, env: { DEMO_LOGIN_ENABLED: "false" } });
 });
 after(() => app?.stop());
 

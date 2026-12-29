@@ -19,7 +19,7 @@ before(async () => {
   });
   await new Promise((resolve) => fake.listen(0, "127.0.0.1", resolve));
   app = await startTestServer({
-    port: 53991,
+    port: 23991,
     nodeArgs: ["--import", new URL("./helpers/redirectEmail.js", import.meta.url).href],
     env: { FAKE_EMAIL_URL: `http://127.0.0.1:${fake.address().port}/`, BREVO_API_KEY: "fake", EMAIL_FROM: "clinic@example.test" },
   });

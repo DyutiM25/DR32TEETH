@@ -8,7 +8,7 @@ const FUTURE = { appointmentDate: "2099-01-05", startTime: "09:00" };
 let app, realPatient, realDoctor;
 
 before(async () => {
-  app = await startTestServer({ port: 53993 });
+  app = await startTestServer({ port: 23993 });
 });
 after(() => app?.stop());
 beforeEach(async () => {

@@ -12,7 +12,7 @@ const YOURS = "You already booked this slot";
 let app, patients, alice, bob, doctor, otherDoctor;
 
 before(async () => {
-  app = await startTestServer({ port: 53995 });
+  app = await startTestServer({ port: 23995 });
 });
 after(() => app?.stop());
 
